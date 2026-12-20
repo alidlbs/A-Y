@@ -1,0 +1,70 @@
+name: APK Derle (Altın Takip)
+
+on:
+  workflow_dispatch: # Actions sekmesinden tek tıkla başlat
+
+permissions:
+  contents: read
+
+env:
+  APP_NAME: "Altın Takip"
+  APP_ID: "com.ali.altintakip"
+  APK_FILE_NAME: "Altin-Takip"
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu Çek
+        uses: actions/checkout@v4
+
+      - name: Node.js 20 Kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Java 17 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Web Dosyalarını Hazırla
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          if [ -f kurlar.json ]; then cp kurlar.json www/kurlar.json; fi
+
+      - name: Capacitor 6 ve Android Projesini Kur
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "${APP_NAME}" "${APP_ID}" --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Android Uygulama Adını Sabitle
+        run: |
+          STRINGS_XML="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STRINGS_XML" ]; then
+            sed -i "s|<string name=\"app_name\">.*</string>|<string name=\"app_name\">${APP_NAME}</string>|g" "$STRINGS_XML"
+            sed -i "s|<string name=\"title_activity_main\">.*</string>|<string name=\"title_activity_main\">${APP_NAME}</string>|g" "$STRINGS_XML"
+          fi
+
+      - name: Debug APK Derle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: APK Dosya Adını Uygulama Adı Yap
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_FILE_NAME}.apk"
+
+      - name: APK'yı Yükle (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APK_FILE_NAME }}
+          path: ${{ env.APK_FILE_NAME }}.apk
+          
